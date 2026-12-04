@@ -51,16 +51,32 @@ On your first day, your mentor gives you access to the staging server the old wa
 
 **SSH** opens a terminal on another computer, encrypted. In this lab the "other computer" is a second SSH server on your own machine, on port **2222**, with a user called `deploy`. It behaves exactly like a remote server.
 
-**Where am I?** This is the most important habit of the lab. Your prompt tells you which machine the next command runs on:
+**Where am I?** This is the most important habit of the lab, and the one that trips up almost everybody. Read this box twice.
+
+> [!IMPORTANT]
+> **Here the "server" is your own computer, playing two roles.** On a real job the server is far away and you could not mix them up. In this lab both live on the same computer, so the only difference you can see is **who you are logged in as**. `ssh` is a door: when you run `ssh ...` and the prompt changes, you walked **through** the door and everything you type now runs **on the server**. It keeps running there until you type `exit`.
 
 ```text
-you@laptop:~/devops-lab-ssh-staging-access$      <- your machine
-deploy@lab-machine:~$                             <- the server (you typed ssh ...)
+you@laptop:~/devops-lab-ssh-staging-access$      <- OUTSIDE: your machine (you typed nothing special)
+deploy@lab-machine:~$                             <- INSIDE: the server (you typed ssh ... and got in)
 ```
 
-Type `exit` (or press `Ctrl+D`) to leave the server and come back to your machine.
+How to know, at any moment, without guessing:
 
-Every command block below starts with a label that says where to run it:
+| Check | Outside (your machine) | Inside (the server) |
+|-------|------------------------|---------------------|
+| the start of the prompt | your own user name | `deploy@...` |
+| `whoami` prints | your user name | `deploy` |
+| `sudo` works | yes | no: `deploy is not in the sudoers file` |
+| how you get back | you are already here | type `exit` (or `Ctrl+D`) |
+
+Three rules that remove the confusion:
+
+1. **`ssh` with only a destination (`ssh clippy-staging`) takes you inside and keeps you there.** Nothing happens "automatically" when you are done: you leave with `exit`. Typing `exit` while you are already outside closes your terminal window, so look at the prompt first.
+2. **`ssh` followed by a command in quotes (`ssh clippy-staging 'sha256sum ...'`) goes in, runs that one command, and brings you straight back out.** You never end up inside. Part 4 uses this.
+3. **Whatever you type runs where the prompt says, not where you are thinking.** Before pressing `Enter` on anything with `sudo`, `nano /etc/...` or a file name, look at the start of the prompt.
+
+Every command block below starts with a label that says where to run it, and every time you walk through the door, the text tells you **"you are now on the server"** and **"you are back on your machine"**:
 
 | Label | Prompt starts with | Use it for |
 |-------|--------------------|------------|
@@ -83,7 +99,16 @@ The server keeps the public keys it trusts in `~/.ssh/authorized_keys` of the us
 
 **Editing files.** You will edit text files with `nano FILE` (add `sudo` in front for files owned by root): move with the arrows, type, then `Ctrl+O`, `Enter` to save and `Ctrl+X` to quit.
 
-**Terminals.** Open a second tab now (Windows Terminal `Ctrl+Shift+T`, Mac Terminal `Cmd+T`, then enter your Ubuntu environment as usual). Terminal 1 is where you work. Terminal 2 shows the server's log and stays on your machine. In Part 3 you will open a third one, the lifeline, that stays logged in to the server.
+**Terminals.** Open a second tab now (Windows Terminal `Ctrl+Shift+T`, Mac Terminal `Cmd+T`, then enter your Ubuntu environment as usual). You will use up to four terminals, and each has one fixed job:
+
+| Terminal | Where it lives | Job |
+|----------|----------------|-----|
+| 1 | your machine | where you work: you only go inside the server for a few steps, and come back with `exit` |
+| 2 | your machine | shows the server's log and nothing else. **Never type anything in it** |
+| 3 (Part 3) | inside the server | the lifeline: logged in, never touched |
+| 4 (Part 3) | inside the server | a quick test login, closed right after |
+
+**About the log in terminal 2.** The log is the *server's* diary: it records every login, and why it was accepted or refused. A real server would keep it on the far machine, and you would have to `ssh` in to read it. Here the server is on your own computer, so you read the same file from the outside with `sudo tail -f`. That is why terminal 2 **looks like** it is on your machine but **shows what the server is thinking**. When the lab says "look at terminal 2", it means: *read what the server wrote about the thing you just did in terminal 1*.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -103,7 +128,7 @@ Staging server is up on 127.0.0.1 port 2222. User: deploy   Password: clippy-dep
 Server log: sudo tail -f /var/log/clippy-sshd.log
 ```
 
-**On your machine**, in terminal 2, follow the server log (`tail -f` keeps printing new lines; `Ctrl+C` stops it). Keep it open for the whole lab:
+**On your machine**, in terminal 2, follow the server's log (`tail -f` keeps printing new lines; `Ctrl+C` stops it). This terminal only **reads**: leave it running and never log in from it:
 
 ```bash
 sudo tail -f /var/log/clippy-sshd.log
@@ -129,7 +154,7 @@ ED25519 key fingerprint is SHA256:...
 Are you sure you want to continue connecting (yes/no/[fingerprint])?
 ```
 
-Type `yes`, then the password `clippy-deploy` (nothing appears while you type it). Your prompt becomes `deploy@...`: **you are now on the server**. Look at terminal 2: the server wrote a line about your login. What did you just do when you typed `yes`? (Look up "SSH host key fingerprint".)
+Type `yes`, then the password `clippy-deploy` (nothing appears while you type it). Your prompt becomes `deploy@...`: **you are now on the server** (inside the door). Look at terminal 2: the server wrote a line about your login. What did you just do when you typed `yes`? (Look up "SSH host key fingerprint".)
 
 **Step 2. On the server** (prompt `deploy@...`), look at the `.ssh` folder of `deploy`:
 
@@ -137,7 +162,7 @@ Type `yes`, then the password `clippy-deploy` (nothing appears while you type it
 ls -ld ~/.ssh
 ```
 
-It shows `drwxrwxrwx ... deploy deploy ... /home/deploy/.ssh`: everybody may write in it. Remember that. Do not change it yet. Type `exit`: the prompt must show your own name again.
+It shows `drwxrwxrwx ... deploy deploy ... /home/deploy/.ssh`: everybody may write in it. Remember that. Do not change it yet. Type `exit`: **you are back on your machine** and the prompt must show your own name again. (Terminal 2 logs the logout too.)
 
 **Step 3. Read the server's settings** (*on your machine*, it uses `sudo`). `sshd -T` prints the settings the server really uses; `grep` keeps only the interesting ones:
 
@@ -230,7 +255,7 @@ Log in with the password one more time (*on your machine*):
 ssh -p 2222 deploy@127.0.0.1
 ```
 
-Your prompt now says `deploy@...`. **On the server**, fix the two modes, check, and leave:
+Your prompt now says `deploy@...`: **you are on the server**. Why do you need to be there? Because the folder you are fixing belongs to `deploy` and lives in the server's home. Run these four lines **on the server**, the last one takes you back out:
 
 ```bash
 chmod 700 ~/.ssh
@@ -239,7 +264,7 @@ ls -ld ~/.ssh ~/.ssh/authorized_keys
 exit
 ```
 
-Back on your machine (your own prompt), `ssh -p 2222 deploy@127.0.0.1` now lets you in with your key (it asks for your **passphrase**, not the server password). Passwordless login means you are done with this part.
+**You are back on your machine** (your own prompt). `ssh -p 2222 deploy@127.0.0.1` now lets you in with your key (it asks for your **passphrase**, not the server password). Passwordless login means you are done with this part.
 
 ### A friendly name
 
@@ -261,7 +286,7 @@ cp ~/.ssh/config ssh_config_snippet
 ssh clippy-staging
 ```
 
-The last line logs you in (prompt `deploy@...`). Type `exit` **now**: before Part 3 your prompt must show your own name, because Part 3 uses `sudo`. **Never copy your private key into this repo.** `verify.sh` checks.
+The last line takes you **inside the server** (prompt `deploy@...`). Type `exit` **now** to come back to your machine: before Part 3 your prompt must show your own name, because Part 3 uses `sudo`. **Never copy your private key into this repo.** `verify.sh` checks.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -289,7 +314,7 @@ AllowUsers deploy
 
 **The safe order is what this part trains.** A broken SSH config can lock you out of a real server for good, so:
 
-1. **Keep a session open.** Open a **new terminal tab** (terminal 3), run `ssh clippy-staging` and leave it logged in: it is your lifeline. Its prompt says `deploy@...`; do not type anything there. Go back to terminal 1 for the next steps.
+1. **Keep a session open.** Open a **new terminal tab** (terminal 3), run `ssh clippy-staging` and leave it logged in: it is your lifeline. Its prompt says `deploy@...`, so this tab is **inside the server** and stays there; do not type anything in it. Go back to terminal 1 (your machine) for the next steps. Why it saves you: an SSH session that is already open is not dropped when the server reloads, so even if the new config were wrong you could still fix it from inside.
 2. **Test the new config before applying it** (*on your machine*, terminal 1). No output means it is valid:
 
 ```bash
@@ -302,7 +327,7 @@ sudo sshd -t -f /etc/clippy-ssh/sshd_config
 sudo kill -HUP $(cat /run/clippy-sshd.pid)
 ```
 
-4. **Open a second session** (a fourth tab, `ssh clippy-staging`) and confirm you can still log in before you close the lifeline. Close the extra tabs with `exit` when you are done.
+4. **Open a second session** (a fourth tab, `ssh clippy-staging`) and confirm you can still log in before you close the lifeline. Then, in **each** of those two `deploy@...` tabs, type `exit` (that leaves the server), and close the tabs. Terminal 1 must still show your own prompt.
 
 > [!NOTE]
 > **Predict** A bot tries the right password: `ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no -p 2222 deploy@127.0.0.1`. Will it get in? Try it and read the error.
@@ -334,7 +359,7 @@ The release file is `release/clippy-1.4.0.tar.gz` in this repo (`setup.sh` made 
 scp release/clippy-1.4.0.tar.gz clippy-staging:uploads/
 ```
 
-**Step 2. Prove it arrived intact.** A SHA-256 checksum is a fingerprint of a file: one changed byte gives a completely different one. Compute it on your side, then on the server (`ssh clippy-staging 'command'` runs one command there and comes back):
+**Step 2. Prove it arrived intact.** A SHA-256 checksum is a fingerprint of a file: one changed byte gives a completely different one. Compute it on your side, then on the server (`ssh clippy-staging 'command'` runs one command there and comes straight back: you never end up inside, the prompt stays yours):
 
 ```bash
 sha256sum release/clippy-1.4.0.tar.gz
@@ -361,7 +386,7 @@ Compare the `sent ... bytes` line of the two runs. What does the second run do d
 
 The server runs an internal dashboard on `127.0.0.2:9000`, meant only for people on the private network. Pretend you cannot reach that address from your laptop (do not curl it directly).
 
-Everything in this part runs **on your machine**. An SSH **tunnel** carries traffic through your SSH connection: here, "port 8000 on my machine leads to `127.0.0.2:9000` as seen from the server". `-f` sends SSH to the background, `-N` means "no remote command, just the tunnel", `-L` is the port mapping:
+Everything in this part runs **on your machine**, and you never go inside the server. An SSH **tunnel** carries traffic through your SSH connection: here, "port 8000 on my machine leads to `127.0.0.2:9000` as seen from the server". `-f` sends SSH to the background, `-N` means "no remote command, just the tunnel", `-L` is the port mapping:
 
 ```bash
 ssh -f -N -L 8000:127.0.0.2:9000 clippy-staging
@@ -383,6 +408,9 @@ You should see `Clippy internal dashboard. Secret token: dash-...` (your token d
 > | You see | It means | Do this |
 > |---------|----------|---------|
 > | `deploy is not in the sudoers file` or `Can't let you do that` | you typed `sudo` while logged in to the server (prompt `deploy@...`) | `exit` until the prompt shows your own name, then run the command again |
+> | you are not sure whether you are on your machine or the server | the prompt is easy to miss | type `whoami`: your own user name means your machine, `deploy` means the server (`exit` to leave) |
+> | you typed `exit` and the whole terminal window closed | you were already on your machine, so `exit` closed your own terminal | open a new tab; next time read the prompt before `exit` |
+> | `sudo tail -f` in terminal 2 shows nothing new | you did the action in a terminal that is not talking to the server, or the log path is wrong | do the action (a login, a refused key) in terminal 1 and watch terminal 2; the log file is `/var/log/clippy-sshd.log` |
 > | `sudo` asks for a password and `clippy-deploy` is refused | `sudo` wants **your own** Ubuntu password; `clippy-deploy` is only for logging in as `deploy` | type your own password (WSL: the one you chose at install; OrbStack: it normally asks for none) |
 > | `Connection refused` on port 2222 | the lab server is not running | `sudo ./setup.sh` (it starts over: redo the key steps) |
 > | `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!` | you ran `setup.sh` again and the server is "new" | `ssh-keygen -R "[127.0.0.1]:2222"`, then connect again |
